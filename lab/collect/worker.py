@@ -80,26 +80,46 @@ class Worker:
         metrics.DEAD_LETTER.labels(task.source, kind).inc()
         metrics.PAGES.labels(task.source, "dead_letter").inc()
 
+    async def publish(self, task: Task, res):
+        if res.items:
+            env = {"source": task.source, "fetched_at": time.time(), "task": task.key(), "items": res.items}
+            await self.producer.send_and_wait(config.TOPIC_ITEMS, json.dumps(env, separators=(",", ":")).encode(),
+                                              partition=SOURCE_PARTITION[task.source])
+        follow = list(res.follow)
+        if task.source == "news":  # every story found gets a screenshot task (the browser skips ones it has)
+            follow += [Task("news", "shot", item_id=it["id"]) for it in res.items]
+        await self.send_tasks(follow)
+
     async def handle(self, tp, offset: int, task: Task):
+        """Fetch, then write the result to Kafka. The task counts as done only once its result is in Kafka: if
+        Kafka is down, the worker waits and tries again (finding F6: marking it done anyway lost 154 items)."""
         try:
-            res = await self.clients[task.source].run(task)
-            if res.items:
-                env = {"source": task.source, "fetched_at": time.time(), "task": task.key(), "items": res.items}
-                await self.producer.send_and_wait(config.TOPIC_ITEMS, json.dumps(env, separators=(",", ":")).encode(),
-                                                  partition=SOURCE_PARTITION[task.source])
-                metrics.ITEMS_EXTRACTED.labels(task.source).inc(len(res.items))
-            follow = list(res.follow)
-            if task.source == "news":  # every story found gets a screenshot task (the browser skips ones it has)
-                follow += [Task("news", "shot", item_id=it["id"]) for it in res.items]
-            await self.send_tasks(follow)
-            metrics.PAGES.labels(task.source, "done").inc()
+            res, failure = await self.clients[task.source].run(task), None
         except PermanentError as e:
-            await self.dead_letter(task, e.kind, str(e))
+            res, failure = None, (e.kind, str(e))
         except Exception as e:  # a bug must not stop the worker; the task is kept for analysis
             log.exception("task %s crashed", task.key())
-            await self.dead_letter(task, "crash", f"{type(e).__name__}: {e}")
+            res, failure = None, ("crash", f"{type(e).__name__}: {e}")
+        delay = 0.5
+        try:
+            while True:
+                try:
+                    if failure:
+                        await self.dead_letter(task, *failure)
+                    else:
+                        await self.publish(task, res)
+                        metrics.ITEMS_EXTRACTED.labels(task.source).inc(len(res.items))
+                        metrics.PAGES.labels(task.source, "done").inc()
+                    self.tracker.finish(tp, offset)
+                    return
+                except Exception as e:
+                    if not self.running or config.stop_requested():
+                        return  # not finished: its offset is not committed, the next owner redoes it
+                    metrics.KAFKA_ERRORS.inc()
+                    log.warning("could not write to Kafka (%s): retrying in %.1f s", type(e).__name__, delay)
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, 10)
         finally:
-            self.tracker.finish(tp, offset)
             self.in_flight[task.source] -= 1
 
     async def commit(self):

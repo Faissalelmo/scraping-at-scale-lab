@@ -13,6 +13,7 @@ LOGINS = Counter("lab_logins_total", "Logins", ["source"])
 SESSION_EXPIRED = Counter("lab_session_expired_total", "Requests that found the session expired", ["source"])
 RATE = Gauge("lab_pace_rps", "Current pace chosen by the limiter (requests/s)", ["source"])
 CEILING = Gauge("lab_pace_ceiling_rps", "Ceiling learned after blocks (requests/s)", ["source"])
+KAFKA_ERRORS = Counter("lab_kafka_write_errors_total", "Writes to Kafka that failed and were retried")
 IN_FLIGHT = Gauge("lab_tasks_in_flight", "Tasks being worked on", ["source"])
 
 # sink

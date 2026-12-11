@@ -36,12 +36,23 @@ class BrowserWorker:
         self.shots_dir = config.DATA_DIR / "screens"
         self.shots_dir.mkdir(parents=True, exist_ok=True)
         self.index = open(self.shots_dir / "index.jsonl", "a", encoding="utf-8")
+        self.claimed: set[int] = set()
 
     async def shot(self, page, task: Task):
         path = self.shots_dir / f"{task.item_id}.png"
-        if path.exists():
+        # Claimed before the capture: the same article can come twice in one batch, and both copies would pass a
+        # file check made before either is written (253 double captures in one run before this).
+        if task.item_id in self.claimed or path.exists():
             metrics.SHOTS.labels("duplicate").inc()
             return
+        self.claimed.add(task.item_id)
+        try:
+            await self._capture(page, task, path)
+        except BaseException:
+            self.claimed.discard(task.item_id)  # failed: another attempt may capture it
+            raise
+
+    async def _capture(self, page, task: Task, path):
         r = await page.goto(f"{config.url('news')}/articles/{task.item_id}", wait_until="domcontentloaded", timeout=15000)
         if r is None or r.status >= 500:
             raise TransientError("http_5xx", str(r.status if r else "no response"))
@@ -124,8 +135,14 @@ class BrowserWorker:
                     batch = await consumer.getmany(timeout_ms=500, max_records=POOL * 4)
                     tasks = [Task.loads(m.value) for msgs in batch.values() for m in msgs]
                     if tasks:
-                        await asyncio.gather(*(with_page(t) for t in tasks))
-                        await consumer.commit()
+                        try:
+                            await asyncio.gather(*(with_page(t) for t in tasks))
+                            await consumer.commit()
+                        except Exception as e:  # Kafka unavailable: rewind and redo the batch (captures are skipped
+                            log.warning("batch not finished (%s): redoing it", e)  # if their file already exists)
+                            for tp, msgs in batch.items():
+                                consumer.seek(tp, msgs[0].offset)
+                            await asyncio.sleep(2)
             finally:
                 await consumer.stop()
                 await self.producer.stop()

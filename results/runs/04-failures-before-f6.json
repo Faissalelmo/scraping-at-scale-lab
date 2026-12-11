@@ -1,0 +1,175 @@
+{
+  "t0": 1796991024.4860618,
+  "first_write": 1796991030.2207122,
+  "last_write": 1796991918.8359466,
+  "seconds": 894.3,
+  "sources": {
+    "shop": {
+      "expected": 301668,
+      "stored": 301762,
+      "correct": 301762,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 25,
+      "completeness_pct": 99.992,
+      "start_items_all_stored": true,
+      "crawl_done_s": 103.6,
+      "wrong_examples": []
+    },
+    "market": {
+      "expected": 608343,
+      "stored": 608607,
+      "correct": 608607,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 129,
+      "completeness_pct": 99.979,
+      "start_items_all_stored": true,
+      "crawl_done_s": 148.1,
+      "wrong_examples": []
+    },
+    "forum": {
+      "expected": 60417,
+      "stored": 60446,
+      "correct": 60446,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 123.5,
+      "wrong_examples": []
+    },
+    "listings": {
+      "expected": 100834,
+      "stored": 100893,
+      "correct": 100893,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 85.9,
+      "wrong_examples": []
+    },
+    "jobs": {
+      "expected": 40278,
+      "stored": 40297,
+      "correct": 40297,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 268.4,
+      "wrong_examples": []
+    },
+    "news": {
+      "expected": 3083,
+      "stored": 3089,
+      "correct": 3089,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 16.9,
+      "wrong_examples": []
+    }
+  },
+  "totals": {
+    "stored": 1115094,
+    "correct": 1115094,
+    "wrong": 0,
+    "unknown": 0,
+    "missing": 154,
+    "expected": 1114623
+  },
+  "events": {
+    "layout change shop": 240.0,
+    "worker1 killed": 150.3,
+    "shop v2 parser deployed + replay": 421.3,
+    "market down 150s": 500.1,
+    "Kafka broker stopped for 30s": 750.8
+  },
+  "alert_timeline": [
+    {
+      "alert": "Blocked",
+      "on": "jobs",
+      "fired_s": 122.0,
+      "cleared_s": 206.0
+    },
+    {
+      "alert": "CollectorDown",
+      "on": "host.docker.internal:9201",
+      "fired_s": 172.0,
+      "cleared_s": 426.0
+    },
+    {
+      "alert": "LowSuccessRate",
+      "on": "jobs",
+      "fired_s": 182.0,
+      "cleared_s": 230.0
+    },
+    {
+      "alert": "LayoutChanged",
+      "on": "shop",
+      "fired_s": 252.0,
+      "cleared_s": 536.0
+    },
+    {
+      "alert": "SourceErrors",
+      "on": "market",
+      "fired_s": 308.0,
+      "cleared_s": 320.0
+    },
+    {
+      "alert": "LowSuccessRate",
+      "on": "shop",
+      "fired_s": 328.0,
+      "cleared_s": 496.0
+    },
+    {
+      "alert": "LowSuccessRate",
+      "on": "market",
+      "fired_s": 362.0,
+      "cleared_s": 416.0
+    },
+    {
+      "alert": "DeadLettersGrowing",
+      "on": "shop",
+      "fired_s": 382.0,
+      "cleared_s": 586.0
+    },
+    {
+      "alert": "SourceStale",
+      "on": "shop",
+      "fired_s": 388.0,
+      "cleared_s": 446.0
+    },
+    {
+      "alert": "SourceErrors",
+      "on": "market",
+      "fired_s": 528.0,
+      "cleared_s": 670.0
+    },
+    {
+      "alert": "LowSuccessRate",
+      "on": "market",
+      "fired_s": 572.0,
+      "cleared_s": 760.0
+    },
+    {
+      "alert": "SourceStale",
+      "on": "market",
+      "fired_s": 648.0,
+      "cleared_s": 650.0
+    },
+    {
+      "alert": "KafkaDown",
+      "on": "redpanda:9644",
+      "fired_s": 762.0,
+      "cleared_s": 786.0
+    }
+  ]
+}
