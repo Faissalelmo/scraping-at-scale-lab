@@ -9,8 +9,10 @@ compared with the faults injected. Each one has its fix and the number before an
 | F1 | One block slowed the collector to its floor | completeness vs truth | jobs 41.3% complete | 100% |
 | F2 | The API crawl ran one request at a time | crawl time | market 348 s | 86–147 s |
 | F3 | The oldest items were never collected | missing ids vs truth | 137 missing | 0 |
-| F4 | A worker crash made the collector learn the block again | alert timeline | blocked again 2 min after failover | __F4__ |
-| F5 | Some faults were invisible or slow to see | alert timeline | outage seen after 80 s; Kafka restart not seen | __F5__ |
+| F4 | A worker crash made the collector learn the block again | alert timeline | blocked again 2 min after failover | blocked once |
+| F5 | Some faults were invisible or slow to see | alert timeline | outage seen after 80 s; Kafka outage not seen | 28 s; 11 s |
+| F6 | A Kafka outage lost the pages fetched while it lasted | completeness vs truth | 154 items lost | __F6__ |
+| F7 | Some articles were captured twice | screenshot index | 253 double captures | __F7__ |
 
 ## F1: one block slowed the collector to its floor
 
@@ -47,7 +49,8 @@ was killed at 150 s, another worker took "jobs" over, and "jobs" was blocked aga
 **Cause:** the learned ceiling lived in the memory of the worker that died.
 **Fix:** a worker that learns a ceiling writes it to a compacted Kafka topic, `pace`, one record per source; a
 worker that receives a source reads it first.
-**After:** __F4_AFTER__
+**After:** worker 3 took "jobs" over and started at the learned 23.6 requests/s; "jobs" was blocked once in the
+run, not twice.
 
 ## F5: some faults were invisible or slow to see
 
@@ -57,4 +60,26 @@ previous run were counted as detections of this one.
 **Fix:** a `SourceErrors` alert (more than half of the requests fail, over 30 s, confirmed for 10 s); Prometheus
 scrapes the broker and `KafkaDown` fires when it stops answering; detection times come from Prometheus' own alert
 history, counting only alerts that started during the run.
-**After:** __F5_AFTER__
+**After:** the 150 s market outage was seen after 28 s (`SourceErrors`); a 30 s broker outage was seen after 11 s
+and cleared 5 s after the broker came back. (A plain `docker restart` of the broker takes about 3 s: shorter than
+the 5 s scrape interval, so no alert, and nothing was lost. The test now stops the broker for 30 s.)
+
+## F6: a Kafka outage lost the pages fetched while it lasted
+
+**Seen:** in the failure run with the broker stopped for 30 s, 154 items were missing, all published between 746 s
+and 763 s: the broker stopped at 751 s.
+**Cause:** a page fetched during the outage could not be written to Kafka; writing the task to the dead-letter
+topic failed too (same broker), and the `finally` block marked the task as done anyway. Its offset was committed,
+so nobody did it again. The "at-least-once" promise was broken exactly when it mattered.
+**Fix:** a task is marked done only after its result (or its dead letter) is in Kafka. While Kafka is down the
+worker waits and retries with backoff; if it stops first, the offset stays uncommitted and the next owner redoes it.
+The browser worker rewinds a batch it could not finish.
+**After:** __F6_AFTER__
+
+## F7: some articles were captured twice
+
+**Seen:** 3,342 successful captures for 3,089 articles; 253 articles had two files' worth of work.
+**Cause:** the same article can arrive twice in one batch (from a list page and from a refresh). Both copies checked
+"does the file exist?" before either had written it.
+**Fix:** the article id is claimed in memory before the capture, and released if the capture fails.
+**After:** __F7_AFTER__

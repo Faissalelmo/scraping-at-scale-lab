@@ -1,0 +1,17 @@
+{
+  "pages": 200,
+  "items": 8000,
+  "concurrency": 6,
+  "items_in_both": 7877,
+  "identical": true,
+  "api": {
+    "seconds": 7.8,
+    "pages_per_s": 25.6
+  },
+  "browser": {
+    "seconds": 20.85,
+    "pages_per_s": 9.6,
+    "reloads": 16
+  },
+  "browser_slower_x": 2.7
+}

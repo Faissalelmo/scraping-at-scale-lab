@@ -31,6 +31,7 @@ FLUSH_SECONDS = 1.0
 FLUSH_ITEMS = 20_000
 CHECK_EVERY = 20
 MAX_REPAIR_PAGES = 3000
+IDLE_LAG = 10  # tasks waiting: at or under this, a source counts as idle for the completeness check
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS items (
   source VARCHAR, id BIGINT, created_at VARCHAR, fetched_at DOUBLE, stored_at DOUBLE, data VARCHAR,
@@ -90,7 +91,7 @@ class Sink:
             self.buffer[k] = (s, it["id"], it["created_at"], env["fetched_at"], json.dumps(it, separators=(",", ":")))
 
     async def idle_sources(self) -> set[str]:
-        """Sources with no task waiting or running in the fetchers group."""
+        """Sources with (almost) no task waiting in the fetchers group."""
         tps = [TopicPartition(config.TOPIC_TASKS, p) for p in SOURCE_PARTITION.values()]
         ends = await self.offsets_client.end_offsets(tps)
         committed = await self.admin.list_consumer_group_offsets("fetchers")
@@ -99,7 +100,10 @@ class Sink:
             tp = TopicPartition(config.TOPIC_TASKS, p)
             c = committed.get(tp)
             metrics.QUEUE_LAG.labels(s).set(ends[tp] - (c.offset if c is not None and c.offset >= 0 else 0))
-            if c is not None and c.offset >= ends[tp]:
+            # "Nearly idle" is enough: repairs are cheap to repeat (deduplication absorbs them), and waiting for an
+            # exact 0 failed once: after a broker restart one partition kept a lag of 1 with nothing to consume,
+            # and the check never ran again for that source (finding F6).
+            if c is not None and c.offset >= 0 and ends[tp] - c.offset <= IDLE_LAG:
                 idle.add(s)
         return idle
 

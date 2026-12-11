@@ -73,7 +73,7 @@ class BrowserWorker:
         r = await page.goto(f"{config.url('listings')}/?page={task.page}", wait_until="domcontentloaded", timeout=15000)
         if r is None or r.status >= 500:
             raise TransientError("http_5xx", str(r.status if r else "no response"))
-        await page.wait_for_selector("footer[data-count]", timeout=10000)
+        await page.wait_for_selector("footer[data-count]", state="attached", timeout=10000)
         items, last, layout = extract.html_page("listings", await page.content())
         env = {"source": "listings", "fetched_at": time.time(), "task": task.key(), "items": items}
         await self.producer.send_and_wait(config.TOPIC_ITEMS, json.dumps(env, separators=(",", ":")).encode(),
