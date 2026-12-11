@@ -32,11 +32,32 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#8ab8ff"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8ab8ff",
+        "value": null
+       }
+      ]
+     }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "colorMode": "value",
+    "graphMode": "area",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
   },
   {
    "id": 2,
@@ -62,11 +83,32 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#8ab8ff"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8ab8ff",
+        "value": null
+       }
+      ]
+     }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "colorMode": "value",
+    "graphMode": "area",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
   },
   {
    "id": 3,
@@ -92,11 +134,32 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit"
+     "unit": "percentunit",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#8ab8ff"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8ab8ff",
+        "value": null
+       }
+      ]
+     }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "colorMode": "value",
+    "graphMode": "area",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
   },
   {
    "id": 4,
@@ -122,11 +185,32 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#8ab8ff"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8ab8ff",
+        "value": null
+       }
+      ]
+     }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "colorMode": "value",
+    "graphMode": "area",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
   },
   {
    "id": 5,
@@ -217,8 +301,8 @@
   {
    "id": 8,
    "type": "timeseries",
-   "title": "Pace chosen vs ceiling learned",
-   "description": "The ceiling appears after a block: the pace then stays under it.",
+   "title": "Pace chosen vs ceiling learned (jobs)",
+   "description": "jobs blocks above 25 req/s. After a block, a ceiling is learned and the pace stays under it.",
    "datasource": {
     "type": "prometheus",
     "uid": "prom"
@@ -232,13 +316,13 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "max by (source) (lab_pace_rps)",
-     "legendFormat": "{{source}}"
+     "expr": "max(lab_pace_rps{source=\"jobs\"})",
+     "legendFormat": "pace"
     },
     {
      "refId": "B",
-     "expr": "max by (source) (lab_pace_ceiling_rps) < 1000",
-     "legendFormat": "{{source}}"
+     "expr": "max(lab_pace_ceiling_rps{source=\"jobs\"}) < 100",
+     "legendFormat": "ceiling learned"
     }
    ],
    "fieldConfig": {
@@ -340,7 +424,7 @@
   {
    "id": 12,
    "type": "timeseries",
-   "title": "Missing ids found by the completeness check",
+   "title": "Missing ids found by the completeness check (source idle)",
    "description": "",
    "datasource": {
     "type": "prometheus",

@@ -10,3 +10,6 @@ scrape_configs:
     static_configs: [{targets: ["host.docker.internal:9300"]}]
   - job_name: browser
     static_configs: [{targets: ["host.docker.internal:9310"]}]
+  - job_name: kafka
+    metrics_path: /public_metrics
+    static_configs: [{targets: ["redpanda:9644"]}]

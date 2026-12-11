@@ -68,5 +68,19 @@ class Limiter:
         self.rate = max(self.min_rate, self.rate * 0.5)
         self._paused_until = time.monotonic() + cooldown
 
+    def learned(self) -> dict | None:
+        """The ceiling learned from blocks, to share with the worker that takes over this source."""
+        if self.blocks == 0 and self.ceiling >= self.max_rate:
+            return None
+        return {"ceiling": self.ceiling, "at": time.time() - (time.monotonic() - self._ceiling_set_at)}
+
+    def adopt(self, learned: dict):
+        """Start from a ceiling another worker learned (grown for the time since, as if learned here)."""
+        age = max(0.0, time.time() - learned["at"])
+        self.ceiling = min(self.max_rate, learned["ceiling"])
+        self._ceiling_set_at = time.monotonic() - age
+        self._grow_ceiling()
+        self.rate = min(self.rate, self.ceiling)
+
     def paused(self) -> bool:
         return time.monotonic() < self._paused_until

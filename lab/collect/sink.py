@@ -111,9 +111,9 @@ class Sink:
             if n == 0:
                 continue
             missing_count = (hi - lo + 1) - n
-            metrics.GAPS.labels(s).set(missing_count)
-            if s not in idle:
+            if s not in idle:  # while pages are still queued, holes are only work in progress
                 continue
+            metrics.GAPS.labels(s).set(missing_count)
             if s != "market":
                 # Holes between stored ids are found below; a missing TAIL is not a hole. Ask again for the page
                 # just after the oldest stored item: if the list grew, the tail task follows the new pages.
@@ -127,9 +127,14 @@ class Sink:
                 "SELECT r.range FROM range(?, ?) r ANTI JOIN (SELECT id FROM items WHERE source = ?) i ON i.id = r.range",
                 [lo, hi + 1, s]).fetchall()]
             tasks = []
-            if s == "market":  # cursor API: one call per run of missing ids
-                starts = [m for k, m in enumerate(missing) if k == 0 or missing[k - 1] != m - 1]
-                tasks = [Task(s, "api", after=m - 1, reason="repair", meta={"no_follow": True}) for m in starts]
+            if s == "market":  # cursor API: one cursor chain per run of missing ids, stopping at its end
+                runs = []
+                for m in missing:
+                    if runs and runs[-1][1] == m - 1:
+                        runs[-1][1] = m
+                    else:
+                        runs.append([m, m])
+                tasks = [Task(s, "api", after=a - 1, reason="repair", meta={"until": b + 1}) for a, b in runs]
             else:
                 size = config.SOURCES[s]["page_size"]
                 pages = sorted({p for m in missing for p in ((hi - m) // size + 1, (hi - m) // size + 2)})

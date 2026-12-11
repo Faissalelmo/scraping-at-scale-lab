@@ -56,13 +56,20 @@ class ChallengeMiddleware:
 class KafkaPipeline:
     """Validates each item and sends one envelope per page (Scrapy gives items one by one)."""
 
-    async def open_spider(self, spider):
+    def __init__(self, crawler):
+        self.crawler = crawler
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        return cls(crawler)
+
+    async def open_spider(self):
         self.producer = AIOKafkaProducer(bootstrap_servers=config.KAFKA)
         await self.producer.start()
         self.pages = defaultdict(list)
         self.sent = self.dropped = 0
 
-    async def process_item(self, item, spider):
+    async def process_item(self, item):
         if not item["title"] or not PRICE.match(item["price"]) or item["rating"] not in range(1, 6):
             self.dropped += 1
             raise DropItem(f"invalid item {item}")
@@ -80,11 +87,11 @@ class KafkaPipeline:
         await self.producer.send_and_wait(config.TOPIC_ITEMS, json.dumps(env).encode())
         self.sent += len(items)
 
-    async def close_spider(self, spider):
+    async def close_spider(self):
         for page in list(self.pages):
             await self.flush(page)
         await self.producer.stop()
-        spider.logger.warning("sent %d books to Kafka, dropped %d invalid", self.sent, self.dropped)
+        self.crawler.spider.logger.warning("sent %d books to Kafka, dropped %d invalid", self.sent, self.dropped)
 
 
 class BooksSpider(scrapy.Spider):

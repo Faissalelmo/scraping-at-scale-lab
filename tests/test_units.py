@@ -152,3 +152,34 @@ def test_the_tail_grows_while_items_are_published():
     assert catalog.last_page("shop", 1000) == 20
     assert catalog.last_page("shop", 1120) == 23
     assert catalog.page_ids("shop", 23, 1120) == list(range(19, -1, -1))
+
+
+# ------------------------------------------------------------------ Scrapy adapter
+def test_scrapy_middleware_retries_a_challenge_served_with_status_200():
+    import logging
+    from scrapy.http import HtmlResponse, Request
+    from lab.real.books import ChallengeMiddleware
+
+    class Spider:
+        logger = logging.getLogger("test")
+    mw, req = ChallengeMiddleware(), Request("https://example.test/page-1.html")
+    retry = mw.process_response(req, HtmlResponse(req.url, body=sites.CHALLENGE.encode(), encoding="utf-8"), Spider)
+    assert isinstance(retry, Request) and retry.meta["challenge_retries"] == 1 and retry.dont_filter
+    page = HtmlResponse(req.url, body=b"<html><body><article>ok</article></body></html>", encoding="utf-8")
+    assert mw.process_response(req, page, Spider) is page
+
+
+def test_book_ids_are_stable_so_a_second_crawl_adds_nothing():
+    from lab.real.books import stable_id
+    url = "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"
+    assert stable_id(url) == stable_id(url) and 0 <= stable_id(url) < 2 ** 63
+
+
+def test_a_new_worker_starts_from_the_pace_another_worker_learned():
+    first = Limiter(start=30, max_rate=100)
+    first.on_block(0)
+    learned = first.learned()
+    second = Limiter(start=30, max_rate=100)       # the worker that takes the source over after a crash
+    second.adopt(learned)
+    assert second.ceiling == pytest.approx(24, rel=0.01) and second.rate <= second.ceiling
+    assert Limiter(start=5, max_rate=100).learned() is None   # nothing learned, nothing to share

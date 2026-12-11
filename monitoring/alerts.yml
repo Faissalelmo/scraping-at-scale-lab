@@ -3,7 +3,7 @@ groups:
   - name: collection
     rules:
       - alert: SourceStale
-        expr: time() - lab_last_new_item_timestamp > 120
+        expr: time() - lab_last_new_item_timestamp{source!="books"} > 120   # books is a one-off crawl
         for: 30s
         labels: {severity: critical}
         annotations: {summary: "{{ $labels.source }}: no new item stored for 2 minutes (site down, blocked, or a silent stop)"}
@@ -11,6 +11,14 @@ groups:
         expr: sum by (source) (increase(lab_dead_letter_total{reason="layout"}[2m])) > 0
         labels: {severity: critical}
         annotations: {summary: "{{ $labels.source }}: pages no longer match any known layout; they wait in the dead-letter topic"}
+      - alert: SourceErrors
+        # Faster than LowSuccessRate for an outage: most requests fail with 5xx, timeouts or refused connections.
+        expr: |
+          sum by (source) (rate(lab_requests_total{outcome=~"http_5xx|timeout|connection"}[30s]))
+            / sum by (source) (rate(lab_requests_total[30s])) > 0.5
+        for: 10s
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.source }}: most requests fail (server errors or no answer)"}
       - alert: LowSuccessRate
         expr: |
           sum by (source) (rate(lab_requests_total{outcome="ok"}[2m]))
@@ -32,7 +40,12 @@ groups:
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.source }}: {{ $value }} tasks waiting for 3 minutes; workers are too slow or stopped"}
       - alert: CollectorDown
-        expr: up == 0
+        expr: up{job!="kafka"} == 0
         for: 15s
         labels: {severity: critical}
         annotations: {summary: "{{ $labels.job }} {{ $labels.instance }} is not answering"}
+      - alert: KafkaDown
+        expr: up{job="kafka"} == 0
+        for: 5s
+        labels: {severity: critical}
+        annotations: {summary: "the Kafka broker does not answer: collection pauses, nothing is lost while it restarts"}

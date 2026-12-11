@@ -12,6 +12,7 @@ TOPIC_TASKS = "tasks"
 TOPIC_BROWSER = "browser"
 TOPIC_ITEMS = "items"
 TOPIC_DLQ = "tasks.dlq"
+TOPIC_PACE = "pace"  # compacted: the latest learned pace per source, shared by the workers
 SEED = int(os.environ.get("LAB_SEED", "7"))
 
 # Size of the simulated web. LAB_SCALE multiplies every catalogue (0.01 for quick tests).

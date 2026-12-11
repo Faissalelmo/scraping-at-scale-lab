@@ -17,7 +17,7 @@ from collections import defaultdict
 import aiohttp
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.abc import ConsumerRebalanceListener
-from aiokafka.structs import OffsetAndMetadata
+from aiokafka.structs import OffsetAndMetadata, TopicPartition
 
 from lab import config
 from lab.collect import metrics
@@ -30,6 +30,30 @@ SOURCE_OF = {p: s for s, p in SOURCE_PARTITION.items()}
 CAP = {"shop": 400, "market": 50, "forum": 200, "listings": 200, "jobs": 60, "news": 100}  # tasks in progress
 
 
+async def read_pace() -> dict:
+    """Latest learned pace per source, from the compacted "pace" topic (one small record per source)."""
+    c = AIOKafkaConsumer(bootstrap_servers=config.KAFKA, enable_auto_commit=False)
+    await c.start()
+    out = {}
+    try:
+        tps = [TopicPartition(config.TOPIC_PACE, p) for p in (c.partitions_for_topic(config.TOPIC_PACE) or {0})]
+        c.assign(tps)
+        await c.seek_to_beginning(*tps)
+        ends = await c.end_offsets(tps)
+        async def behind():  # (an await inside any(...) would make an async generator, which any() cannot read)
+            for tp in tps:
+                if await c.position(tp) < ends[tp]:
+                    return True
+            return False
+        while await behind():
+            for msgs in (await c.getmany(timeout_ms=1000)).values():
+                for m in msgs:
+                    out[m.key.decode()] = json.loads(m.value)
+    finally:
+        await c.stop()
+    return out
+
+
 class Worker:
     def __init__(self, wid: int):
         self.wid = wid
@@ -37,6 +61,8 @@ class Worker:
         self.in_flight = defaultdict(int)
         self.paused = set()
         self.running = True
+        self.shared_pace = {}  # source -> what this worker last published to the pace topic
+        self.blocks_shared = {}
 
     async def send_tasks(self, tasks: list[Task]):
         futs = []
@@ -103,8 +129,18 @@ class Worker:
                 worker.paused -= set(revoked)
 
             async def on_partitions_assigned(self, assigned):
-                log.warning("worker %s now owns sources: %s", worker.wid,
-                            sorted(SOURCE_OF[tp.partition] for tp in assigned))
+                sources = sorted(SOURCE_OF[tp.partition] for tp in assigned)
+                log.warning("worker %s now owns sources: %s", worker.wid, sources)
+                try:  # start from the pace other workers learned, instead of finding the block again
+                    pace = await read_pace()
+                except Exception as e:
+                    log.warning("could not read the pace topic: %s", e)
+                    pace = {}
+                for s in sources:
+                    if s in pace and pace[s] != worker.shared_pace.get(s):
+                        worker.clients[s].limiter.adopt(pace[s])
+                        log.warning("worker %s adopts the learned pace of %s: %.1f req/s", worker.wid, s,
+                                    worker.clients[s].limiter.ceiling)
 
         self.consumer.subscribe([config.TOPIC_TASKS], listener=Listener())
         await self.consumer.start()
@@ -127,6 +163,10 @@ class Worker:
                         self.consumer.resume(tp)
                         self.paused.discard(tp)
                 for s, c in self.clients.items():
+                    if c.limiter.blocks != self.blocks_shared.get(s, 0):  # a new block taught a new ceiling
+                        self.blocks_shared[s] = c.limiter.blocks
+                        learned = self.shared_pace[s] = c.limiter.learned()
+                        await self.producer.send(config.TOPIC_PACE, json.dumps(learned).encode(), key=s.encode())
                     metrics.RATE.labels(s).set(c.limiter.rate)
                     metrics.CEILING.labels(s).set(c.limiter.ceiling)
                     metrics.IN_FLIGHT.labels(s).set(self.in_flight[s])

@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -98,7 +99,7 @@ def main():
     ap.add_argument("--fix-layout-at", type=float, help="seconds after the start: restart the workers with the shop v2 "
                                                         "parser and replay the dead-letter topic")
     ap.add_argument("--down", action="append", default=[], help="source=seconds@at: the source answers 503 for a while")
-    ap.add_argument("--restart-kafka-at", type=float, help="seconds after the start: restart the Kafka broker")
+    ap.add_argument("--kafka-down", help="seconds@at: the Kafka broker is stopped for that long")
     ap.add_argument("--out", default="results/tmp/run.json")
     a = ap.parse_args()
 
@@ -127,7 +128,7 @@ def main():
 
     end = t0 + a.minutes * 60
     events = {}   # what was done to the system, seconds after the start
-    alerts = {}   # first time each alert fired, seconds after the start
+    alerts_now = set(firing_alerts())  # already firing before this run: not news
     for lc in a.layout_change:
         events[f"layout change {lc.split('=')[0]}"] = float(lc.split("=")[1])
     todo = []
@@ -140,9 +141,12 @@ def main():
         secs, at = rest.split("@")
         todo.append((float(at), f"{src} down {secs}s", lambda src=src, secs=secs: urllib.request.urlopen(
             urllib.request.Request(f"{config.url(src)}/__down?seconds={secs}", method="POST"), timeout=5)))
-    if a.restart_kafka_at:
-        todo.append((a.restart_kafka_at, "Kafka broker restarted", lambda: subprocess.run(
-            ["docker", "restart", "scraping-lab-redpanda-1"], capture_output=True)))
+    if a.kafka_down:  # seconds@at: stop the broker, start it again after that many seconds
+        secs, at = (float(x) for x in a.kafka_down.split("@"))
+        todo.append((at, f"Kafka broker stopped for {secs:.0f}s", lambda: (
+            subprocess.run(["docker", "stop", "-t", "0", "scraping-lab-redpanda-1"], capture_output=True),
+            threading.Timer(secs, lambda: subprocess.run(["docker", "start", "scraping-lab-redpanda-1"],
+                                                         capture_output=True)).start())))
     last_print = 0.0
     while time.time() < end:
         time.sleep(2)
@@ -153,9 +157,9 @@ def main():
             events[item[1]] = round(el, 1)
             item[2]()
         for al in firing_alerts():
-            if al not in alerts:
-                alerts[al] = round(time.time() - t0, 1)
-                print(f"[{alerts[al]:5.0f}s] ALERT firing: {al}", flush=True)
+            if al not in alerts_now:
+                print(f"[{time.time() - t0:5.0f}s] ALERT firing: {al}", flush=True)
+        alerts_now = set(firing_alerts())
         if el - last_print >= 15:
             last_print = el
             stored = metric_sum(9300, "lab_items_stored_total")
@@ -182,7 +186,14 @@ def main():
 
     from lab.eval import compare
     res = compare.evaluate()
-    res["events"], res["alerts_first_fired"] = events, alerts
+    res["events"] = events
+    try:
+        from lab.eval.alert_timeline import timeline
+        res["alert_timeline"] = timeline(t0, end + 30)
+    except OSError:
+        res["alert_timeline"] = None  # Prometheus not running
+    for e in res["alert_timeline"] or []:
+        print(f"alert {e['alert']:<18} {e['on']:<28} fired {e['fired_s']:>6}s  cleared {e['cleared_s']}")
     compare.show(res)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=2))
