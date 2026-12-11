@@ -10,9 +10,9 @@ compared with the faults injected. Each one has its fix and the number before an
 | F2 | The API crawl ran one request at a time | crawl time | market 348 s | 86–147 s |
 | F3 | The oldest items were never collected | missing ids vs truth | 137 missing | 0 |
 | F4 | A worker crash made the collector learn the block again | alert timeline | blocked again 2 min after failover | blocked once |
-| F5 | Some faults were invisible or slow to see | alert timeline | outage seen after 80 s; Kafka outage not seen | 28 s; 11 s |
-| F6 | A Kafka outage lost the pages fetched while it lasted | completeness vs truth | 154 items lost | __F6__ |
-| F7 | Some articles were captured twice | screenshot index | 253 double captures | __F7__ |
+| F5 | Some faults were invisible or slow to see | alert timeline | outage seen after 80 s; Kafka outage not seen | 28 s; 17 s |
+| F6 | A Kafka outage lost the pages fetched while it lasted | completeness vs truth | 154 items lost | 0 |
+| F7 | Some articles were captured twice | screenshot index | 253 double captures | 0 |
 
 ## F1: one block slowed the collector to its floor
 
@@ -49,8 +49,8 @@ was killed at 150 s, another worker took "jobs" over, and "jobs" was blocked aga
 **Cause:** the learned ceiling lived in the memory of the worker that died.
 **Fix:** a worker that learns a ceiling writes it to a compacted Kafka topic, `pace`, one record per source; a
 worker that receives a source reads it first.
-**After:** worker 3 took "jobs" over and started at the learned 23.6 requests/s; "jobs" was blocked once in the
-run, not twice.
+**After:** in the final failure run, worker 2 took "jobs" over and adopted the learned 21.6 requests/s (and again
+after the restart for the parser fix); "jobs" was blocked once in the whole run.
 
 ## F5: some faults were invisible or slow to see
 
@@ -60,8 +60,8 @@ previous run were counted as detections of this one.
 **Fix:** a `SourceErrors` alert (more than half of the requests fail, over 30 s, confirmed for 10 s); Prometheus
 scrapes the broker and `KafkaDown` fires when it stops answering; detection times come from Prometheus' own alert
 history, counting only alerts that started during the run.
-**After:** the 150 s market outage was seen after 28 s (`SourceErrors`); a 30 s broker outage was seen after 11 s
-and cleared 5 s after the broker came back. (A plain `docker restart` of the broker takes about 3 s: shorter than
+**After:** the 150 s market outage was seen after 28 s (`SourceErrors`); a 30 s broker outage was seen after 17 s
+and cleared 9 s after the broker came back. (A plain `docker restart` of the broker takes about 3 s: shorter than
 the 5 s scrape interval, so no alert, and nothing was lost. The test now stops the broker for 30 s.)
 
 ## F6: a Kafka outage lost the pages fetched while it lasted
@@ -74,7 +74,13 @@ so nobody did it again. The "at-least-once" promise was broken exactly when it m
 **Fix:** a task is marked done only after its result (or its dead letter) is in Kafka. While Kafka is down the
 worker waits and retries with backoff; if it stops first, the offset stays uncommitted and the next owner redoes it.
 The browser worker rewinds a batch it could not finish.
-**After:** __F6_AFTER__
+**Then:** the next run lost 27 shop items instead of 154: no write failed this time (the client buffered through
+the outage), but the refresh reads only the newest page, 25 s of shop items, and the broker was down for 30 s. The
+completeness check is there for this, and did not run: it waited for the source's queue to be exactly empty, and
+after the broker restart one partition kept a lag of 1 with nothing left to consume. The check now runs when 10
+tasks or fewer are waiting (repairs are cheap to repeat: deduplication absorbs them).
+**After:** the final failure run (worker killed, redesign, API outage, 30 s broker outage) stored 1,115,258 items,
+all correct, 0 missing.
 
 ## F7: some articles were captured twice
 
@@ -82,4 +88,4 @@ The browser worker rewinds a batch it could not finish.
 **Cause:** the same article can arrive twice in one batch (from a list page and from a refresh). Both copies checked
 "does the file exist?" before either had written it.
 **Fix:** the article id is claimed in memory before the capture, and released if the capture fails.
-**After:** __F7_AFTER__
+**After:** 3,089 captures for 3,089 articles.
