@@ -20,6 +20,7 @@ from lab.collect.limiter import Limiter
 from lab.collect.tasks import PermanentError, Task, TransientError
 
 MAX_ATTEMPTS = 6
+SHARDS = 8          # parallel cursor chains for the market API
 MAX_SLOWDOWNS = 40  # 429s and blocks one task may wait through before giving up
 TIMEOUT = aiohttp.ClientTimeout(total=15, sock_connect=5)
 HEADERS = {"User-Agent": "scraping-at-scale-lab/1.0 (local simulator)", "Accept-Language": "en"}
@@ -28,6 +29,11 @@ HEADERS = {"User-Agent": "scraping-at-scale-lab/1.0 (local simulator)", "Accept-
 # the Limiter finds them.
 PACE = {"shop": (40, 600), "market": (20, 200), "forum": (20, 300), "listings": (20, 300), "jobs": (5, 100),
         "news": (10, 100)}
+
+
+def crawl_pages(source: str, op: str, first: int, last: int) -> list[Task]:
+    """Pages first..last of a crawl; the last one is marked so that it checks for pages added meanwhile."""
+    return [Task(source, op, page=p, meta={"tail": True} if p == last else {}) for p in range(first, last + 1)]
 
 
 class Result:
@@ -119,9 +125,20 @@ class SourceClient:
             status, body, headers = await self._get(q, headers={"X-Api-Key": config.MARKET_API_KEY})
             self._check_status(status, body, headers)
             data = json.loads(body)
-            items = extract.json_items(s, data["items"])
-            follow = ([Task(s, "api", after=data["next_after"])]
-                      if task.op == "api" and data["next_after"] is not None and not task.meta.get("no_follow") else [])
+            until = task.meta.get("until")
+            items = [it for it in extract.json_items(s, data["items"]) if until is None or it["id"] < until]
+            follow = []
+            if task.op == "api" and not task.meta.get("no_follow"):
+                if task.expand:
+                    # One cursor chain is one request at a time. The API gives its total, so the id range is cut
+                    # into SHARDS chains that run side by side, each stopping at its upper bound.
+                    start = items[-1]["id"] + 1 if items else 0
+                    step = -(-(data["total"] - start) // SHARDS)
+                    follow = [Task(s, "api", after=start + k * step - 1,
+                                   meta={"until": min(data["total"], start + (k + 1) * step)})
+                              for k in range(SHARDS) if start + k * step < data["total"]]
+                elif data["next_after"] is not None and (until is None or data["next_after"] + 1 < until):
+                    follow = [Task(s, "api", after=data["next_after"], meta={"until": until} if until else {})]
             return Result(items, follow)
 
         if s == "listings":  # the page is an empty shell: read the internal API its JavaScript calls
@@ -160,7 +177,11 @@ class SourceClient:
                 if res.layout:
                     metrics.LAYOUT.labels(self.source, res.layout).inc()
                 if task.expand and res.last_page:  # page 1 of a full crawl: queue the other pages
-                    res.follow += [Task(self.source, task.op, page=p) for p in range(2, res.last_page + 1)]
+                    res.follow += crawl_pages(self.source, task.op, 2, res.last_page)
+                elif task.meta.get("tail") and res.last_page and res.last_page > task.page:
+                    # The planned last page of a crawl. On a newest-first list, items published during the crawl
+                    # push the oldest ones onto pages that did not exist at the start: follow them.
+                    res.follow += crawl_pages(self.source, task.op, task.page + 1, res.last_page)
                 return res
             except TransientError as e:
                 metrics.REQUESTS.labels(self.source, e.kind).inc()

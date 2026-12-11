@@ -61,7 +61,7 @@ def item(source: str, i: int, t0: float) -> dict:
         base |= {"title": JOBS[b[0] % 6], "company": COMPANIES[b[1] % 6], "city": CITIES[b[2] % 10],
                  "salary": f"{(b[3] % 40 + 20) * 1000}"}
     elif source == "news":
-        base |= {"title": f"{WORDS[b[0] % 12].title()} {NOUNS[b[1] % 11]}s are back in {CITIES[b[2] % 10]}",
+        base |= {"title": f"{WORDS[b[0] % 12].title()} {NOUNS[b[1] % 11]} prices in {CITIES[b[2] % 10]}",
                  "words": 200 + n % 800}
     return base
 

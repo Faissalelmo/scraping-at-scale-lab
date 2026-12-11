@@ -1,0 +1,29 @@
+name: ci
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  end-to-end:
+    # The whole pipeline at 2% scale for 3 minutes, against a real Kafka-compatible broker.
+    needs: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: docker compose up -d --wait redpanda
+      - run: python -m lab.run --minutes 3 --workers 2 --no-browser --out results/tmp/ci.json
+        env: {LAB_SCALE: "0.02"}
+      - run: python -m lab.eval.check results/tmp/ci.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: run-logs, path: "run/*.log\nresults/tmp/ci.json"}

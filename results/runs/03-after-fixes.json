@@ -1,0 +1,88 @@
+{
+  "t0": 1796988239.4425616,
+  "first_write": 1796988245.0918012,
+  "last_write": 1796988846.003821,
+  "seconds": 606.6,
+  "sources": {
+    "shop": {
+      "expected": 301093,
+      "stored": 301211,
+      "correct": 301211,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 164.1,
+      "wrong_examples": []
+    },
+    "market": {
+      "expected": 605465,
+      "stored": 605994,
+      "correct": 605994,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 144.0,
+      "wrong_examples": []
+    },
+    "forum": {
+      "expected": 60273,
+      "stored": 60302,
+      "correct": 60302,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 85.1,
+      "wrong_examples": []
+    },
+    "listings": {
+      "expected": 100546,
+      "stored": 100605,
+      "correct": 100605,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 124.3,
+      "wrong_examples": []
+    },
+    "jobs": {
+      "expected": 40182,
+      "stored": 40201,
+      "correct": 40201,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 244.5,
+      "wrong_examples": []
+    },
+    "news": {
+      "expected": 3054,
+      "stored": 3060,
+      "correct": 3060,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 20.8,
+      "wrong_examples": []
+    }
+  },
+  "totals": {
+    "stored": 1111373,
+    "correct": 1111373,
+    "wrong": 0,
+    "unknown": 0,
+    "missing": 0,
+    "expected": 1110613
+  }
+}

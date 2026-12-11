@@ -23,6 +23,7 @@ FRESHNESS = Histogram("lab_freshness_seconds", "Delay between an item's publicat
                       "published after the start)", ["source"], buckets=(5, 10, 20, 30, 60, 120, 300, 600, 1800))
 GAPS = Gauge("lab_gaps", "Missing ids found by the completeness check", ["source"])
 REPAIRS = Counter("lab_repair_tasks_total", "Pages queued again by the completeness check", ["source"])
+QUEUE_LAG = Gauge("lab_queue_lag", "Tasks waiting in the queue (end offset - committed offset)", ["source"])
 STORED_TOTAL = Gauge("lab_items_in_store", "Items in the store", ["source"])
 
 # browser

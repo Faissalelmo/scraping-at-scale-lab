@@ -1,0 +1,12 @@
+# The lab's processes run on the host; Prometheus (in Docker) reaches them through host.docker.internal.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: workers
+    static_configs: [{targets: ["host.docker.internal:9201", "host.docker.internal:9202", "host.docker.internal:9203"]}]
+  - job_name: sink
+    static_configs: [{targets: ["host.docker.internal:9300"]}]
+  - job_name: browser
+    static_configs: [{targets: ["host.docker.internal:9310"]}]

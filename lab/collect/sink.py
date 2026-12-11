@@ -29,8 +29,8 @@ from lab.collect.tasks import SOURCE_PARTITION, Task
 log = logging.getLogger("sink")
 FLUSH_SECONDS = 1.0
 FLUSH_ITEMS = 20_000
-CHECK_EVERY = 30
-MAX_REPAIR_PAGES = 500
+CHECK_EVERY = 20
+MAX_REPAIR_PAGES = 3000
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS items (
   source VARCHAR, id BIGINT, created_at VARCHAR, fetched_at DOUBLE, stored_at DOUBLE, data VARCHAR,
@@ -71,7 +71,7 @@ class Sink:
             c = ts(created)
             if c >= self.started:
                 metrics.FRESHNESS.labels(s).observe(max(0.0, now - c))
-        for s in config.SOURCES:
+        for s in set(config.SOURCES) | {r[0] for r in rows}:  # lab sources and real ones (books)
             got = per_source.get(s, 0)
             seen = sum(1 for r in rows if r[0] == s) + self.batch_dups.get(s, 0)
             if got:
@@ -98,6 +98,7 @@ class Sink:
         for s, p in SOURCE_PARTITION.items():
             tp = TopicPartition(config.TOPIC_TASKS, p)
             c = committed.get(tp)
+            metrics.QUEUE_LAG.labels(s).set(ends[tp] - (c.offset if c is not None and c.offset >= 0 else 0))
             if c is not None and c.offset >= ends[tp]:
                 idle.add(s)
         return idle
@@ -111,7 +112,16 @@ class Sink:
                 continue
             missing_count = (hi - lo + 1) - n
             metrics.GAPS.labels(s).set(missing_count)
-            if s not in idle or missing_count == 0:
+            if s not in idle:
+                continue
+            if s != "market":
+                # Holes between stored ids are found below; a missing TAIL is not a hole. Ask again for the page
+                # just after the oldest stored item: if the list grew, the tail task follows the new pages.
+                size = config.SOURCES[s]["page_size"]
+                await self.producer.send(config.TOPIC_TASKS, Task(s, "list", page=(hi - lo) // size + 1, reason="tail",
+                                                                  meta={"tail": True}).dumps(),
+                                         partition=SOURCE_PARTITION[s])
+            if missing_count == 0:
                 continue
             missing = [r[0] for r in self.db.execute(
                 "SELECT r.range FROM range(?, ?) r ANTI JOIN (SELECT id FROM items WHERE source = ?) i ON i.id = r.range",

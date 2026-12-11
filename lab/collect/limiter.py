@@ -50,17 +50,23 @@ class Limiter:
             self._grow_ceiling()
             self.rate = min(self.ceiling, self.rate + self.step)
 
+    # A 429 or a block reaches every request already in flight. Only the first one of an episode slows the pace:
+    # counted 60 times, one block once took the pace down to the floor (found in the first full run).
     def on_throttle(self, retry_after: float):
+        if self.paused():
+            return
         self.throttles += 1
         self.rate = max(self.min_rate, self.rate * 0.5)
-        self._paused_until = max(self._paused_until, time.monotonic() + retry_after)
+        self._paused_until = time.monotonic() + retry_after
 
     def on_block(self, cooldown: float):
+        if self.paused():
+            return
         self.blocks += 1
         self.ceiling = max(self.min_rate, self.rate * 0.8)
         self._ceiling_set_at = time.monotonic()
         self.rate = max(self.min_rate, self.rate * 0.5)
-        self._paused_until = max(self._paused_until, time.monotonic() + cooldown)
+        self._paused_until = time.monotonic() + cooldown
 
     def paused(self) -> bool:
         return time.monotonic() < self._paused_until

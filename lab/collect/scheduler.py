@@ -18,7 +18,7 @@ def seed_tasks() -> list[Task]:
     out = []
     for s in config.SOURCES:
         if s == "market":
-            out.append(Task(s, "api", after=-1))
+            out.append(Task(s, "api", after=-1, expand=True))
         elif s == "listings" and LISTINGS_MODE == "browser":
             out.append(Task(s, "render", page=1, expand=True))
         else:

@@ -1,0 +1,38 @@
+# Each alert answers one question an on-call person would ask. "for" keeps one bad scrape from paging anyone.
+groups:
+  - name: collection
+    rules:
+      - alert: SourceStale
+        expr: time() - lab_last_new_item_timestamp > 120
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.source }}: no new item stored for 2 minutes (site down, blocked, or a silent stop)"}
+      - alert: LayoutChanged
+        expr: sum by (source) (increase(lab_dead_letter_total{reason="layout"}[2m])) > 0
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.source }}: pages no longer match any known layout; they wait in the dead-letter topic"}
+      - alert: LowSuccessRate
+        expr: |
+          sum by (source) (rate(lab_requests_total{outcome="ok"}[2m]))
+            / sum by (source) (rate(lab_requests_total[2m])) < 0.8
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.source }}: under 80% of requests succeed"}
+      - alert: Blocked
+        expr: sum by (source) (increase(lab_requests_total{outcome="blocked"}[1m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.source }}: the site answers with a challenge page; the collector slowed down"}
+      - alert: DeadLettersGrowing
+        expr: sum by (source) (increase(lab_dead_letter_total[5m])) > 20
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.source }}: more than 20 tasks gave up in 5 minutes"}
+      - alert: QueueBacklog
+        expr: lab_queue_lag > 2000
+        for: 3m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.source }}: {{ $value }} tasks waiting for 3 minutes; workers are too slow or stopped"}
+      - alert: CollectorDown
+        expr: up == 0
+        for: 15s
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.job }} {{ $labels.instance }} is not answering"}

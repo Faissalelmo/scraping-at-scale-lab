@@ -1,0 +1,88 @@
+{
+  "t0": 1796986606.1986427,
+  "first_write": 1796986611.8540826,
+  "last_write": 1796987208.124617,
+  "seconds": 601.9,
+  "sources": {
+    "shop": {
+      "expected": 301083,
+      "stored": 301113,
+      "correct": 301113,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 78,
+      "completeness_pct": 99.974,
+      "start_items_all_stored": false,
+      "crawl_done_s": null,
+      "wrong_examples": []
+    },
+    "market": {
+      "expected": 605419,
+      "stored": 605757,
+      "correct": 605757,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 0,
+      "completeness_pct": 100.0,
+      "start_items_all_stored": true,
+      "crawl_done_s": 348.0,
+      "wrong_examples": []
+    },
+    "forum": {
+      "expected": 60270,
+      "stored": 60294,
+      "correct": 60294,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 3,
+      "completeness_pct": 99.995,
+      "start_items_all_stored": false,
+      "crawl_done_s": null,
+      "wrong_examples": []
+    },
+    "listings": {
+      "expected": 100541,
+      "stored": 100576,
+      "correct": 100576,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 19,
+      "completeness_pct": 99.981,
+      "start_items_all_stored": false,
+      "crawl_done_s": null,
+      "wrong_examples": []
+    },
+    "jobs": {
+      "expected": 40180,
+      "stored": 16600,
+      "correct": 16600,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 23580,
+      "completeness_pct": 41.314,
+      "start_items_all_stored": false,
+      "crawl_done_s": null,
+      "wrong_examples": []
+    },
+    "news": {
+      "expected": 3054,
+      "stored": 3058,
+      "correct": 3058,
+      "wrong": 0,
+      "unknown": 0,
+      "missing": 1,
+      "completeness_pct": 99.967,
+      "start_items_all_stored": false,
+      "crawl_done_s": null,
+      "wrong_examples": []
+    }
+  },
+  "totals": {
+    "stored": 1087398,
+    "correct": 1087398,
+    "wrong": 0,
+    "unknown": 0,
+    "missing": 23681,
+    "expected": 1110547
+  }
+}
